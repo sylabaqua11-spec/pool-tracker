@@ -10,6 +10,7 @@
         button { cursor: pointer; }
         h2, h3 { margin-bottom: 10px; }
         hr { margin: 15px 0; }
+        #qr-reader { width: 100%; margin: 10px 0; }
     </style>
 </head>
 <body>
@@ -27,8 +28,8 @@
     <!-- Game Section -->
     <div id="game" style="display:none;">
         <h3>Register New Game</h3>
-        <button onclick="scanQR()">Scan Table QR</button>
-        <p id="tableInfo"></p>
+        <div id="qr-reader"></div>
+        <p>Scanned Table ID: <span id="tableInfo">None</span></p>
 
         <label for="player2">Select Player 2:</label>
         <select id="player2"></select>
@@ -41,10 +42,9 @@
         <button onclick="endGame()">End Game</button>
     </div>
 
-    <!-- Supabase CDN -->
+    <!-- Supabase JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
-
-    <!-- QR scanning placeholder -->
+    <!-- HTML5 QR code library -->
     <script src="https://unpkg.com/html5-qrcode"></script>
 
     <script>
@@ -66,16 +66,9 @@
         async function signUp() {
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
-
             const { data, error } = await supabase.auth.signUp({ email, password });
-
-            if (error) {
-                alert(error.message);
-                console.log('SignUp Error:', error);
-            } else {
-                alert('Sign up successful! User ID: ' + data.user?.id);
-                console.log('SignUp Data:', data);
-            }
+            if (error) { alert(error.message); console.log(error); return; }
+            alert('Sign up successful! User ID: ' + data.user?.id);
         }
 
         // -------------------------
@@ -84,19 +77,14 @@
         async function login() {
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
-
             const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-            if (error) {
-                alert(error.message);
-                console.log('Login Error:', error);
-            } else {
-                alert('Login successful! User ID: ' + data.user?.id);
-                currentUser = data.user;
-                document.getElementById('auth').style.display = 'none';
-                document.getElementById('game').style.display = 'block';
-                loadPlayers();
-            }
+            if (error) { alert(error.message); console.log(error); return; }
+            alert('Login successful! User ID: ' + data.user?.id);
+            currentUser = data.user;
+            document.getElementById('auth').style.display = 'none';
+            document.getElementById('game').style.display = 'block';
+            loadPlayers();
+            startQR();
         }
 
         // -------------------------
@@ -104,49 +92,49 @@
         // -------------------------
         async function loadPlayers() {
             const { data: players, error } = await supabase.from('players').select('id, name');
-
-            if (error) return alert(error.message);
-
+            if (error) { alert(error.message); console.log(error); return; }
             const player2Select = document.getElementById('player2');
             const winnerSelect = document.getElementById('winner');
             player2Select.innerHTML = '';
             winnerSelect.innerHTML = '';
-
             players.forEach(p => {
                 if (p.id !== currentUser.id) {
                     const opt = document.createElement('option');
-                    opt.value = p.id;
-                    opt.text = p.name;
-                    player2Select.add(opt);
-
+                    opt.value = p.id; opt.text = p.name; player2Select.add(opt);
                     const winOpt = document.createElement('option');
-                    winOpt.value = p.id;
-                    winOpt.text = p.name;
-                    winnerSelect.add(winOpt);
+                    winOpt.value = p.id; winOpt.text = p.name; winnerSelect.add(winOpt);
                 }
             });
-
-            // Include self as winner option
+            // Include self as winner
             const selfOpt = document.createElement('option');
-            selfOpt.value = currentUser.id;
-            selfOpt.text = 'Me';
-            winnerSelect.add(selfOpt);
+            selfOpt.value = currentUser.id; selfOpt.text = 'Me'; winnerSelect.add(selfOpt);
         }
 
         // -------------------------
-        // QR Scan placeholder
+        // QR scanner setup
         // -------------------------
-        function scanQR() {
-            alert('QR Scan placeholder — will implement camera scanning next!');
+        function startQR() {
+            const html5QrCode = new Html5Qrcode("qr-reader");
+            const qrConfig = { fps: 10, qrbox: 250 };
+            html5QrCode.start(
+                { facingMode: "environment" },
+                qrConfig,
+                qrCodeMessage => {
+                    currentTableId = qrCodeMessage;
+                    document.getElementById('tableInfo').textContent = currentTableId;
+                    html5QrCode.stop();
+                    alert("Table scanned: " + currentTableId);
+                },
+                errorMessage => { /* ignore scan errors */ }
+            ).catch(err => console.log(err));
         }
 
         // -------------------------
-        // Start Game placeholder
+        // Start Game
         // -------------------------
         async function startGame() {
             if (!currentTableId) return alert('Scan a table first!');
             const player2 = document.getElementById('player2').value;
-
             const { data, error } = await supabase.from('games').insert([{
                 table_id: currentTableId,
                 player1_id: currentUser.id,
@@ -154,31 +142,30 @@
                 status: 'in_progress',
                 coins: 1
             }]).select().single();
-
-            if (error) return alert(error.message);
+            if (error) { alert(error.message); console.log(error); return; }
             currentGameId = data.id;
             alert('Game started! ID: ' + data.id);
         }
 
         // -------------------------
-        // End Game placeholder
+        // End Game
         // -------------------------
         async function endGame() {
             if (!currentGameId) return alert('No game in progress!');
             const winner = document.getElementById('winner').value;
             const loser = (winner === currentUser.id) ? document.getElementById('player2').value : currentUser.id;
-
             const { data, error } = await supabase.from('games').update({
                 winner_id: winner,
                 loser_id: loser,
                 status: 'completed',
                 ended_at: new Date()
             }).eq('id', currentGameId);
-
-            if (error) return alert(error.message);
+            if (error) { alert(error.message); console.log(error); return; }
             alert('Game ended! Winner recorded.');
             currentGameId = null;
+            currentTableId = null;
+            document.getElementById('tableInfo').textContent = 'None';
         }
     </script>
 </body>
-  </html>
+</html>
